@@ -1055,11 +1055,14 @@ initSpiderWeb(document.getElementById("spiderWeb"), document.getElementById("spi
     } : null
 });
 
-// 2) Footer: a fan-shaped web that builds itself when the footer comes into view
+// 2) Footer: a web that builds itself when the footer comes into view
 initSpiderWeb(document.getElementById("footerWeb"), null, {
     spokes: 20,
     speed: 2,
-    place: function (w, h) { return { x: w * 0.5, y: h * 1.15, r: Math.min(w * 0.5, 700) }; }
+    depth: 0.75,            // the same 3D bowl as the hero web
+    color: "232, 238, 246", // white silk
+    bright: true,           // clear threads with a soft glow, like the hero
+    place: function (w, h) { return { x: w * 0.84, y: h * 0.9, r: Math.min(w * 0.6, 760) }; }   // hub off to the right, away from the text
 });
 
 // 3) Dark mode: webs in the top-right and bottom-left corners of the screen
