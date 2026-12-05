@@ -981,7 +981,6 @@ body.dark-mode .leaf-stage {
 .project-features span {
     background-color: rgba(255, 215, 0, 0.18);
     color: var(--text);
-    border: 1px solid var(--yellow);
     padding: 6px 14px;
     border-radius: 20px;
     font-size: 0.85em;
