@@ -101,8 +101,16 @@ function initSpiderWeb(webCanvas, bugCanvas, options) {
     const DAMPING = 0.9;        // how quickly the shaking calms down
     const COUPLING = 0.12;      // how much a point pulls its neighbours (ripples)
     const SPIDER_SPEED = 5;     // pixels per frame when walking
-    const WEB_COLOR = "255, 215, 0";
+    const WEB_COLOR = options.color || "255, 215, 0";
+    const DEW_COLOR = options.color ? "245, 250, 255" : "255, 245, 200";   // drops match the silk
     const BRIGHT = options.bright === true;   // stronger threads with a glow (hero)
+    // depth: 0 = flat. Above 0 the web sags into a bowl seen at a slight angle:
+    // the hub sinks back, deep threads get thinner and dimmer, and threads
+    // facing the light shine, so the web looks three-dimensional.
+    const DEPTH = options.depth || 0;
+    const TILT = options.tilt || { x: 0.16, y: -0.1 };   // which way the bowl leans
+    const LIGHT = -2.3;                                   // light comes from the upper left
+    const SHADES = 8;                                     // brightness steps (batched drawing)
     const FIRST_PHASE = hasSpider ? "drop" : "spokes";
 
     // ----- State -----
@@ -135,6 +143,19 @@ function initSpiderWeb(webCanvas, bugCanvas, options) {
     }
 
     // ===== Building the shape of the web =====
+    // Where a point of the flat web lands once the web sags into a bowl.
+    // z is how deep the point is: 1 at the hub, 0 at the rim.
+    function bowl(dx, dy, dist) {
+        const t = Math.min(1, dist / radius);
+        const z = DEPTH > 0 ? 1 - t * t : 0;
+        const shrink = 1 - DEPTH * 0.3 * z;     // deeper = further away = smaller
+        return {
+            x: center.x + dx * shrink + TILT.x * DEPTH * z * radius,
+            y: center.y + dy * shrink + TILT.y * DEPTH * z * radius,
+            z: z
+        };
+    }
+
     function buildGeometry() {
         const place = (options.place || defaultPlace)(width, height);
         center = { x: place.x, y: place.y };
@@ -164,10 +185,15 @@ function initSpiderWeb(webCanvas, bugCanvas, options) {
             const ringR = r;
             rings.push(angles.map(function (a) {
                 const rr = ringR * (0.97 + Math.random() * 0.06);
-                return { hx: center.x + Math.cos(a) * rr, hy: center.y + Math.sin(a) * rr, ox: 0, oy: 0, vx: 0, vy: 0 };
+                const p = bowl(Math.cos(a) * rr, Math.sin(a) * rr, rr);
+                return { hx: p.x, hy: p.y, z: p.z, ox: 0, oy: 0, vx: 0, vy: 0 };
             }));
             r += 12 + r * 0.09;
         }
+
+        // The hub sits at the bottom of the bowl
+        const hub = bowl(0, 0, 0);
+        center = { x: hub.x, y: hub.y };
 
         dew = [];
         for (let k = 0; k < 30; k++) {
@@ -316,6 +342,86 @@ function initSpiderWeb(webCanvas, bugCanvas, options) {
         }
     }
 
+    // ----- 3D look (depth > 0) -----
+    // How bright one thread segment is: deep segments are dim, and segments
+    // lying across the light glint, like real silk.
+    function shadeOf(a, b, za, zb) {
+        const near = 1 - 0.62 * (za + zb) / 2;
+        const across = Math.abs(Math.sin(Math.atan2(b.y - a.y, b.x - a.x) - LIGHT));
+        const glint = 0.55 + 0.65 * Math.pow(across, 6);
+        const s = Math.max(0, Math.min(1, near * glint / 1.2));
+        return Math.round(s * (SHADES - 1));
+    }
+
+    // Segments with the same brightness are drawn together, so a frame
+    // needs only a few strokes.
+    function strokeShaded(paths, alpha, lineWidth) {
+        for (let k = 0; k < SHADES; k++) {
+            const s = k / (SHADES - 1);
+            web.strokeStyle = "rgba(" + WEB_COLOR + ", " + alpha * (0.22 + 0.95 * s) + ")";
+            web.lineWidth = lineWidth * (0.5 + 0.7 * s);
+            web.stroke(paths[k]);
+        }
+    }
+
+    function drawThreads3D(spokeAlpha, ringAlpha, lineWidth) {
+        const spokePaths = [];
+        const ringPaths = [];
+        for (let k = 0; k < SHADES; k++) { spokePaths.push(new Path2D()); ringPaths.push(new Path2D()); }
+
+        for (let j = 0; j < SPOKES; j++) {
+            const p = spokeProgress(j);
+            if (p <= 0) continue;
+            const points = [center];
+            const depths = [1];
+            for (let i = 0; i < rings.length; i++) { points.push(node(i, j)); depths.push(rings[i][j].z); }
+            points.push(edgePoints[j]);
+            depths.push(0);
+            if (p < 1) {
+                // Still shooting out: one plain line
+                web.strokeStyle = "rgba(" + WEB_COLOR + ", " + spokeAlpha * 0.7 + ")";
+                web.lineWidth = lineWidth;
+                drawPartialLine(points, p);
+                continue;
+            }
+            for (let k = 1; k < points.length; k++) {
+                const path = spokePaths[shadeOf(points[k - 1], points[k], depths[k - 1], depths[k])];
+                path.moveTo(points[k - 1].x, points[k - 1].y);
+                path.lineTo(points[k].x, points[k].y);
+            }
+        }
+
+        const built = Math.floor(spiralPos);
+        for (let k = 0; k < built; k++) {
+            const i = Math.floor(k / SPOKES);
+            const j = k % SPOKES;
+            const j2 = (j + 1) % SPOKES;
+            const a = node(i, j);
+            const b = node(i, j2);
+            const sag = lerp(lerp(a, b, 0.5), center, 0.06);
+            const path = ringPaths[shadeOf(a, b, rings[i][j].z, rings[i][j2].z)];
+            path.moveTo(a.x, a.y);
+            path.quadraticCurveTo(sag.x, sag.y, b.x, b.y);
+        }
+
+        strokeShaded(spokePaths, spokeAlpha, lineWidth);
+        strokeShaded(ringPaths, ringAlpha, lineWidth);
+
+        // The segment being spun right now
+        if (phase === "spiral" && built < rings.length * SPOKES) {
+            const i = Math.floor(built / SPOKES);
+            const j = built % SPOKES;
+            const a = node(i, j);
+            const end = lerp(a, node(i, (j + 1) % SPOKES), spiralPos - built);
+            web.strokeStyle = "rgba(" + WEB_COLOR + ", " + ringAlpha + ")";
+            web.lineWidth = lineWidth;
+            web.beginPath();
+            web.moveTo(a.x, a.y);
+            web.lineTo(end.x, end.y);
+            web.stroke();
+        }
+    }
+
     function drawWeb() {
         web.clearRect(0, 0, width, height);
         web.lineCap = "round";
@@ -331,22 +437,32 @@ function initSpiderWeb(webCanvas, bugCanvas, options) {
             web.stroke();
         }
 
+        const threads = DEPTH > 0 ? drawThreads3D : drawThreads;
         if (BRIGHT) {
             // A wide, faint stroke first: a soft glow around every thread
-            drawThreads(0.12, 0.09, 4);
-            drawThreads(0.62, 0.5, 1.3);
+            threads(0.12, 0.09, 4);
+            threads(0.62, 0.5, 1.3);
         } else {
-            drawThreads(0.32, 0.24, 1);
+            threads(0.32, 0.24, 1);
         }
 
         // Dew drops fade in when the web is finished
         if (dewAlpha > 0) {
-            web.fillStyle = "rgba(255, 245, 200, " + (BRIGHT ? 0.95 : 0.75) * dewAlpha + ")";
             for (const d of dew) {
                 const p = node(d.i, d.j);
+                const z = DEPTH > 0 ? rings[d.i][d.j].z : 0;
+                const size = (BRIGHT ? d.size * 1.25 : d.size) * (1 - 0.45 * z);
+                web.fillStyle = "rgba(" + DEW_COLOR + ", " +(BRIGHT ? 0.95 : 0.75) * dewAlpha * (1 - 0.5 * z) + ")";
                 web.beginPath();
-                web.arc(p.x, p.y, BRIGHT ? d.size * 1.25 : d.size, 0, Math.PI * 2);
+                web.arc(p.x, p.y, size, 0, Math.PI * 2);
                 web.fill();
+                if (DEPTH > 0 && size > 1.2) {
+                    // A tiny highlight on the side facing the light: a round drop
+                    web.fillStyle = "rgba(255, 255, 255, " + 0.9 * dewAlpha * (1 - 0.5 * z) + ")";
+                    web.beginPath();
+                    web.arc(p.x - size * 0.35, p.y - size * 0.35, size * 0.38, 0, Math.PI * 2);
+                    web.fill();
+                }
             }
         }
     }
@@ -929,6 +1045,8 @@ const shirtIcons = document.querySelector(".photo-social-icons");
 initSpiderWeb(document.getElementById("spiderWeb"), document.getElementById("spiderBug"), {
     speed: 1.7,   // quicker build, so the tour starts before visitors scroll on
     bright: true, // brighter threads with a soft glow
+    depth: 0.75,  // sags into a bowl, lit from the upper left (3D look)
+    color: "232, 238, 246", // white silk, like a real web
     tour: shirtIcons ? {
         container: shirtIcons,
         links: shirtIcons.querySelectorAll("a"),
