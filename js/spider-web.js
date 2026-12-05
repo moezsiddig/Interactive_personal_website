@@ -104,6 +104,7 @@ function initSpiderWeb(webCanvas, bugCanvas, options) {
     const WEB_COLOR = options.color || "255, 215, 0";
     const DEW_COLOR = options.color ? "245, 250, 255" : "255, 245, 200";   // drops match the silk
     const BRIGHT = options.bright === true;   // stronger threads with a glow (hero)
+    const STRENGTH = options.strength || 1;   // thin threads, but this much more visible
     // depth: 0 = flat. Above 0 the web sags into a bowl seen at a slight angle:
     // the hub sinks back, deep threads get thinner and dimmer, and threads
     // facing the light shine, so the web looks three-dimensional.
@@ -443,7 +444,7 @@ function initSpiderWeb(webCanvas, bugCanvas, options) {
             threads(0.12, 0.09, 4);
             threads(0.62, 0.5, 1.3);
         } else {
-            threads(0.32, 0.24, 1);
+            threads(0.32 * STRENGTH, 0.24 * STRENGTH, 1);
         }
 
         // Dew drops fade in when the web is finished
@@ -1061,17 +1062,19 @@ initSpiderWeb(document.getElementById("footerWeb"), null, {
     speed: 2,
     depth: 0.75,            // the same 3D bowl as the hero web
     color: "232, 238, 246", // white silk
-    bright: true,           // clear threads with a soft glow, like the hero
+    strength: 2.4,          // thin threads, clear enough to see
     place: function (w, h) { return { x: w * 0.84, y: h * 0.9, r: Math.min(w * 0.6, 760) }; }   // hub off to the right, away from the text
 });
 
 // 3) Dark mode: webs in the top-right and bottom-left corners of the screen
 initSpiderWeb(document.getElementById("pageWebTop"), null, {
     fixed: true, onlyInDarkMode: true, spokes: 14, speed: 1.5,
+    depth: 0.75, color: "232, 238, 246", strength: 1.6,   // 3D white silk, thin threads
     place: function (w, h) { return { x: w, y: 60, r: Math.max(w, h) * 0.42 }; }
 });
 initSpiderWeb(document.getElementById("pageWebBottom"), null, {
     fixed: true, onlyInDarkMode: true, spokes: 14, speed: 1.5,
+    depth: 0.75, color: "232, 238, 246", strength: 1.6,   // 3D white silk, thin threads
     place: function (w, h) { return { x: 0, y: h, r: Math.max(w, h) * 0.38 }; }
 });
 
