@@ -57,7 +57,7 @@ git clone https://github.com/moezsiddig/Interactive_personal_website.git
 
 ## Other projects
 
-- **Weather Forecast App:** responsive weather app with React and the OpenWeatherMap API, with a 5-day forecast and an animated sky. [Live](https://weather-app-3e1h.onrender.com) · [Code](https://github.com/moezsiddig/weather-app)
+- **Weather Forecast App:** responsive weather app with React and the OpenWeatherMap API, with a 5-day forecast and photos of famous cities, day and night. [Live](https://weather-app-3e1h.onrender.com) · [Code](https://github.com/moezsiddig/weather-app)
 - **Notes App:** full-stack note-taking app with Node.js, Express, MongoDB and Passport.js. [Live](https://notes-app-7cb8.onrender.com) · [Code](https://github.com/moezsiddig/notes-app)
 - **Prophets Family Tree:** family tree data structure with Breadth-First Search. [Live](https://moezsiddig.github.io/family-tree-project/) · [Code](https://github.com/moezsiddig/family-tree-project)
 
